@@ -4,6 +4,13 @@ export function localHour(utcHour: number, offset: number): number {
   return ((utcHour + offset) % 24 + 24) % 24;
 }
 
+/** Each whole hour the meeting touches, starting at `localStartHour`. */
+function meetingHours(localStartHour: number, durationHours: number): number[] {
+  const hours: number[] = [];
+  for (let h = 0; h < Math.max(1, durationHours); h++) hours.push((localStartHour + h) % 24);
+  return hours;
+}
+
 /** Convenience of a local hour for an attendee: 1.0 mid-workday, tapering to 0
  * outside work hours, with a hard floor for the middle of the night. */
 export function convenience(localStartHour: number, durationHours: number, a: Attendee): number {
@@ -35,8 +42,10 @@ export function scoreSlot(attendees: Attendee[], utcHour: number, durationHours 
   const per = attendees.map((a) => {
     const lh = localHour(utcHour, a.utcOffset);
     const conv = convenience(lh, durationHours, a);
-    return { name: a.name, localHour: lh, convenience: round(conv),
-             inHours: lh >= (a.workStart ?? 9) && lh < (a.workEnd ?? 17) };
+    const start = a.workStart ?? 9, end = a.workEnd ?? 17;
+    // the whole meeting (not just its start hour) must fall within work hours
+    const inHours = meetingHours(lh, durationHours).every((h) => h >= start && h < end);
+    return { name: a.name, localHour: lh, convenience: round(conv), inHours };
   });
   const avg = per.reduce((s, p) => s + p.convenience, 0) / per.length;
   const worst = Math.min(...per.map((p) => p.convenience));
